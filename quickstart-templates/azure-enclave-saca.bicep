@@ -22,12 +22,22 @@ param networkSize string = 'small'
 param transitOptionType string = 'Gateway'
 @description('Name of the transit hub.')
 param transitHubName string = 'th-external'
+@description('Name of the dedicated hub used by enclave VNets.')
+param dedicatedHubName string = 'dh-enclaves'
+@description('Designation for dedicated hub capacity allocation.')
+@allowed([
+  'Pooled'
+  'Reserved'
+])
+param dedicatedHubDesignation string = 'Pooled'
 @description('Transit Hub scale units')
 param scaleUnits int = 2
 @description('Resource ID of the remote virtual network for peering through your transit hub.')
 param remoteVirtualNetworkId string = ''
 @description('Azure region for all resources.')
 param location string = resourceGroup().location
+@description('Azure region selector for the dedicated transit hub and all enclave virtual networks.')
+param hubAndEnclaveRegion string = location
 @description('Enable/Disable usage telemetry for this template.')
 param enableTelemetry bool = true
 
@@ -122,7 +132,7 @@ module transitHub 'modules/transit-hub.bicep' = {
   params: {
     communityName: community.outputs.name
     transitHubName: transitHubName
-    location: location
+    location: hubAndEnclaveRegion
     tags: {
       department: 'CommunitySharedServices'
       company: 'CommunityOversight'
@@ -137,6 +147,21 @@ module transitHub 'modules/transit-hub.bicep' = {
   dependsOn: [
     enclaveIdentity
   ]
+}
+
+// Dedicated Hub for enclave VNets:
+module dedicatedHub 'modules/dedicated-hub.bicep' = {
+  name: 'deploy-dedicatedhub-${dedicatedHubName}'
+  params: {
+    communityName: community.outputs.name
+    dedicatedHubName: dedicatedHubName
+    designation: dedicatedHubDesignation
+    location: hubAndEnclaveRegion
+    tags: {
+      department: 'CommunitySharedServices'
+      company: 'CommunityOversight'
+    }
+  }
 }
 
 module communityEndpointRules 'endpoints/community-endpoint-rules.bicep' = {
@@ -232,7 +257,8 @@ module enclaveIdentity 'modules/enclave.bicep' = {
     communityResourceId: community.outputs.resourceId
     enclaveName: '${uniqueEnclaveNamePrefix}-identity'
     networkSize: networkSize
-    location: location
+    location: hubAndEnclaveRegion
+    dedicatedHubResourceId: dedicatedHub.outputs.dedicatedHubResourceId
     tags: {
       department: 'CommunitySharedServices'
       company: 'CommunityOversight'
@@ -259,7 +285,8 @@ module enclaveOperations 'modules/enclave.bicep' = {
     communityResourceId: community.outputs.resourceId
     enclaveName: '${uniqueEnclaveNamePrefix}-operations'
     networkSize: networkSize
-    location: location
+    location: hubAndEnclaveRegion
+    dedicatedHubResourceId: dedicatedHub.outputs.dedicatedHubResourceId
     tags: {
       department: 'CommunityOpsDept'
       company: 'CommunityOversight'
@@ -286,7 +313,8 @@ module enclaveShared 'modules/enclave.bicep' = {
     communityResourceId: community.outputs.resourceId
     enclaveName: '${uniqueEnclaveNamePrefix}-shared'
     networkSize: networkSize
-    location: location
+    location: hubAndEnclaveRegion
+    dedicatedHubResourceId: dedicatedHub.outputs.dedicatedHubResourceId
     tags: {
       department: 'CommunitySharedServices'
       company: 'CommunityOversight'
@@ -313,7 +341,8 @@ module enclaveMission 'modules/enclave.bicep' = {
     communityResourceId: community.outputs.resourceId
     enclaveName: '${uniqueEnclaveNamePrefix}-mission'
     networkSize: networkSize
-    location: location
+    location: hubAndEnclaveRegion
+    dedicatedHubResourceId: dedicatedHub.outputs.dedicatedHubResourceId
     tags: {
       department: 'mission'
       company: 'TBD'
@@ -747,4 +776,3 @@ module connectionExternalToIdentityAdds 'modules/enclave-connection.bicep' = {
     enclaveEndpointIdentity
   ]
 }
-

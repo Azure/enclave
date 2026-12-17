@@ -104,6 +104,9 @@ param maintenanceModeConfiguration maintenanceModeConfigurationType = {
 })
 param governedServiceList governedServiceType[]
 
+@description('Whether enclave-specific policy overrides are applied. Omit to use the API default.')
+param policyOverride ('Enclave' | 'None')?
+
 type diagnosticDestinationType = {
   @description('The destination type for diagnostics.')
   destinationType: ('CommunityWorkspace' | 'CustomWorkspace' | 'EnclaveWorkspace')
@@ -184,21 +187,26 @@ resource community 'Microsoft.Mission/communities@2026-04-01' = {
   name: communityName
   location: location
   tags: tags
-  properties: {
-    addressSpace: addressSpace
-    maintenanceModeConfiguration: maintenanceModeConfiguration
-    governedServiceList: governedServiceList
-    monitoringSettings: monitoringSettings
-    approvalSettings: {
-      communityEndpointUpdate: approvalSettings.?communityEndpointUpdate
-      communityMaintenanceMode: approvalSettings.?communityMaintenanceMode
-      connectionCreation: approvalSettings.?connectionCreation
-      connectionUpdate: approvalSettings.?connectionUpdate
-      enclaveCreation: approvalSettings.?enclaveCreation
-      enclaveEndpointUpdate: approvalSettings.?enclaveEndpointUpdate
-      enclaveMaintenanceMode: approvalSettings.?enclaveMaintenanceMode
+  properties: union(
+    {
+      addressSpace: addressSpace
+      maintenanceModeConfiguration: maintenanceModeConfiguration
+      governedServiceList: governedServiceList
+      monitoringSettings: monitoringSettings
+      approvalSettings: {
+        communityEndpointUpdate: approvalSettings.?communityEndpointUpdate
+        communityMaintenanceMode: approvalSettings.?communityMaintenanceMode
+        connectionCreation: approvalSettings.?connectionCreation
+        connectionUpdate: approvalSettings.?connectionUpdate
+        enclaveCreation: approvalSettings.?enclaveCreation
+        enclaveEndpointUpdate: approvalSettings.?enclaveEndpointUpdate
+        enclaveMaintenanceMode: approvalSettings.?enclaveMaintenanceMode
+      }
+    },
+    policyOverride == null ? {} : {
+      policyOverride: policyOverride
     }
-  }
+  )
 }
 
 @description('The resource ID of the community.')

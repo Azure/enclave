@@ -11,15 +11,19 @@ param communityName string
 @minLength(3)
 @maxLength(30)
 @metadata({
-  example: 'dHub-external-001'
+  example: 'dh-external-001'
 })
 param dedicatedHubName string
 
 @description('Designation for the dedicated hub.')
 @metadata({
-  example: 'Primary'
+  example: 'Pooled'
 })
-param designation string
+@allowed([
+  'Pooled'
+  'Reserved'
+])
+param designation string = 'Pooled'
 
 @description('The location of the resource.')
 param location string = resourceGroup().location
