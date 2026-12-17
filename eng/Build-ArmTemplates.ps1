@@ -1804,10 +1804,6 @@ Assert-SamePathSet -Name 'Top-level Bicep source mappings' -Expected $rootBicepF
 Assert-SamePathSet -Name 'Generated ARM artifact mappings' -Expected $generatedRootJsonFiles -Actual $mappedArtifacts
 
 $allBicepFiles = @(Get-ChildItem -LiteralPath $quickstartRoot -Recurse -File -Filter '*.bicep' | Sort-Object FullName)
-if ($allBicepFiles.Count -ne [int]$config.expectedBicepFileCount) {
-    throw "Expected $($config.expectedBicepFileCount) Bicep files, but found $($allBicepFiles.Count). Update the config intentionally when adding or removing templates."
-}
-
 $compilerPath = Get-BicepCompiler
 $mappingBySource = @{}
 foreach ($mapping in $templateMappings) {

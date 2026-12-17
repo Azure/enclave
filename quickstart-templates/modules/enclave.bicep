@@ -80,6 +80,9 @@ param networkSize string = 'small'
 @description('Location for all resources.')
 param location string = resourceGroup().location
 
+@description('Optional dedicated hub resource ID to attach this enclave to.')
+param dedicatedHubResourceId string = ''
+
 @description('The maintenance mode configuration for the enclave.')
 param maintenanceModeConfiguration maintenanceModeConfigurationType = {
   mode: 'Off'
@@ -134,6 +137,9 @@ param subnetConfigurationsList subnetConfigurationType[]
 @description('Whether communication between enclave subnets is allowed. Set to null to omit the property.')
 param allowSubnetCommunication bool?
 
+@description('Whether Azure Bastion is enabled for the enclave. Set to null to omit the property.')
+param bastionEnabled bool?
+
 @description('Whether approval settings are included on the enclave resource.')
 param includeApprovalSettings bool = true
 
@@ -179,6 +185,12 @@ var enclaveProperties = union(
     communityResourceId: communityResourceId
     enclaveVirtualNetwork: enclaveVirtualNetworkProperties
     maintenanceModeConfiguration: maintenanceModeConfiguration
+  },
+  bastionEnabled == null ? {} : {
+    bastionEnabled: bastionEnabled
+  },
+  empty(trim(dedicatedHubResourceId)) ? {} : {
+    dedicatedHubResourceId: trim(dedicatedHubResourceId)
   },
   includeApprovalSettings ? {
     approvalSettings: {

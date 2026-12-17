@@ -1,180 +1,369 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
-// Azure Virtual Enclave Deployment Template
-
-// Allow deployments to different subscriptions and resource groups
+// Draft design: one cross-subscription template that can deploy either SACA or EDU topology.
 targetScope = 'subscription'
 
-// ========================================
-// TYPE DEFINITIONS
-// ========================================
+@description('Scenario profile to deploy.')
+@allowed([
+  'saca'
+  'edu'
+])
+param scenario string = 'saca'
 
-type subnetConfigurationType = {
-  subnetName: string
-  networkPrefixSize: int
-}
-
-type governedServiceType = {
-  serviceId: string
-  option: string
-  enforcement: string
-  policyAction: string
-}
-
-// ========================================
-// GENERAL PARAMETERS
-// ========================================
-
-@description('Prefix for resource naming.')
+@description('Unique number preserved in community/enclave/workload naming; limited so generated names stay within resource name limits.')
 @minLength(1)
-@maxLength(6)
-@metadata({
-  example: 'ae'
-})
-param prefix string
+@maxLength(8)
+param uniqueNumber string = '100'
 
-@description('Suffix for resource naming.')
-@minLength(1)
-@maxLength(6)
-@metadata({
-  example: 'prod'
-})
-param suffix string
-
-@description('Azure region for all resources.')
-@metadata({
-  example: 'eastus'
-})
+@description('Azure region for general resources (community endpoints, shared infra).')
 param location string = deployment().location
+
+@description('Azure region for dedicated hub + enclave VNets.')
+param hubAndEnclaveRegion string = location
 
 @description('Subscription ID for community resources.')
 param communitySubscriptionId string = subscription().subscriptionId
 
 @description('Resource group name for community resources.')
-param communityResourceGroupName string = 'rg-${prefix}-community-${suffix}'
+@minLength(1)
+@maxLength(90)
+param communityResourceGroupName string = 'rg-uscg-community-${scenario}-${uniqueNumber}'
 
-@description('Subscription ID for enclave resources.')
-param enclaveSubscriptionId string = subscription().subscriptionId
+@description('Whether to deploy resources into one shared resource group or separate community and enclave resource groups.')
+@allowed([
+  'one'
+  'two'
+])
+param resourceGroupLayout string = 'two'
 
-@description('Tags to apply to all resources.')
-param tags object = {
-  'created-by': 'Mrs. Admin'
-  'deploy-type': 'production'
-}
+@description('Resource group name for enclave resources when using the two-resource-group layout.')
+@minLength(1)
+@maxLength(90)
+param enclaveResourceGroupName string = 'rg-ae2-enclaves-${scenario}-${uniqueNumber}'
 
-// ========================================
-// COMMUNITY PARAMETERS
-// ========================================
+@description('Optional subscription ID for enclave resources in the two-resource-group layout. Leave blank to use the community subscription. The one-resource-group layout always uses the community subscription.')
+param enclaveSubscriptionId string = ''
 
-@description('Address space for the community network in CIDR notation.')
+@description('Community resource name. Defaults to cmt-{scenario}-hub-{uniqueNumber}.')
+@minLength(3)
+@maxLength(30)
+param communityName string = format('cmt-{0}-hub-{1}', scenario, uniqueNumber)
+
+@description('AVD enclave name. Defaults to ve-avd-{uniqueNumber}.')
+@minLength(3)
+@maxLength(30)
+@metadata({
+  displayName: 'AVD enclave name'
+})
+param avdEnclaveName string = 've-avd-${uniqueNumber}'
+
+@description('Shared enclave name. Defaults to ve-shared-{uniqueNumber}.')
+@minLength(3)
+@maxLength(30)
+@metadata({
+  displayName: 'Shared enclave name'
+})
+param sharedEnclaveName string = 've-shared-${uniqueNumber}'
+
+@description('Project 1 enclave name. Defaults to ve-project1-{uniqueNumber}.')
+@minLength(3)
+@maxLength(30)
+@metadata({
+  displayName: 'Project 1 enclave name'
+})
+param project1EnclaveName string = 've-project1-${uniqueNumber}'
+
+@description('Project 2 enclave name. Defaults to ve-project2-{uniqueNumber}.')
+@minLength(3)
+@maxLength(30)
+@metadata({
+  displayName: 'Project 2 enclave name'
+})
+param project2EnclaveName string = 've-project2-${uniqueNumber}'
+
+@description('Address space for the community.')
 param communityAddressSpace string = '10.0.0.0/16'
 
-@description('Maintenance mode for the community.')
-@allowed(['Off', 'General', 'Advanced'])
-param communityMaintenanceModeMode string = 'Off'
-
-@description('Maintenance mode justification for the community.')
-@allowed(['Off', 'Networking', 'Governance'])
-param communityMaintenanceModeJustification string = 'Off'
-
-@description('List of principal objects for community maintenance mode access. Off example: "principals": []. Enabled example: "principals": [{"id":"<your-user-object-id>","type":"User"}].')
-param communityMaintenanceModePrincipals array = []
-
-// ========================================
-// ENCLAVE PARAMETERS
-// ========================================
-
-@description('Name for the enclave resource.')
-param enclaveLabel string = 'WebApp'
-
-@description('Name for the enclave resource.')
-@minLength(3)
-@maxLength(30)
-param enclaveName string = 've-${prefix}-${enclaveLabel}-${suffix}'
-
-@description('Resource group name for the first enclave.')
-param enclave1ResourceGroupName string = 'rg-ve-${prefix}-${enclaveLabel}-${suffix}'
-
-@description('Network size for the enclave virtual network.')
-@allowed(['small', 'medium', 'large', 'custom'])
-param networkSize string = 'small'
-
-@description('Subnet configurations for the enclave.')
-@minLength(1)
+@description('Enclave network size.')
 @metadata({
-  example: [
-    { subnetName: 'appSubnet', networkPrefixSize: 26 }
-    { subnetName: 'workloadSubnet', networkPrefixSize: 26 }
-  ]
+  displayName: 'Enclave network size'
 })
-param enclaveSubnetConfigurations subnetConfigurationType[] = [
-  { subnetName: 'appSubnet', networkPrefixSize: 26 }
-  { subnetName: 'workloadSubnet', networkPrefixSize: 26 }
-]
+@allowed([
+  'small'
+  'medium'
+  'large'
+  'custom'
+])
+param enclaveNetworkSize string = 'small'
 
-@description('Maintenance mode for the enclave.')
-@allowed(['Off', 'General', 'Advanced'])
-param enclaveMaintenanceModeMode string = 'Off'
+@description('Whether to deploy transit hub.')
+param deployTransitHub bool = true
 
-@description('Maintenance mode justification for the enclave.')
-@allowed(['Off', 'Networking', 'Governance'])
-param enclaveMaintenanceModeJustification string = 'Off'
+@description('Transit hub name.')
+param transitHubName string = 'th-external'
 
-@description('List of principal objects for enclave maintenance mode access. Off example: "principals":[]}. On example: "principals":[{"id":"<your-user-object-id>","type":"User"}]}.')
-param enclaveMaintenanceModePrincipals array = []
+@description('Transit hub connection type.')
+param transitHubConnectionType ('VPN' | 'ExpressRoute' | 'Peering') = 'VPN'
 
-// ========================================
-// WORKLOAD PARAMETERS
-// ========================================
+@description('Scale units for VPN/ExpressRoute transit hub.')
+param transitHubScaleUnits int = 2
 
-@description('Whether to deploy a workload within the enclave.')
-param deployWorkload bool = true
-
-@description('Whether to append a unique suffix to resource names to avoid conflicts.')
-param appendUniqueNameSuffix bool = true
-
-@description('Name for the workload resource (only used if deployWorkload is true).')
-@minLength(3)
-@maxLength(30)
-param workloadName string = 'wl-${prefix}-${enclaveLabel}-${suffix}'
-
-@description('Optional list of workload names to deploy. If provided, this list takes precedence over workloadName.')
-param workloadNames array = []
-
-@description('Resource group name for the workload (only used if deployWorkload is true).')
-param workloadResourceGroupName string = appendUniqueNameSuffix 
-  ? 'wl-rg-${prefix}-${enclaveLabel}-${suffix}-${substring(uniqueString(deployment().name, location), 0, 4)}'
-  : 'wl-rg-${prefix}-${enclaveLabel}-${suffix}'
-
-// ========================================
-// TRANSIT HUB PARAMETERS
-// ========================================
-
-@description('Whether to deploy a transit hub for on-premises/remote connectivity.')
-param deployTransitHub bool = false
-
-@description('Resource ID of the remote virtual network for peering through your transit hub.')
-@metadata({
-  example: '/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-example/providers/Microsoft.Network/virtualNetworks/vnet-example'
-})
+@description('Remote VNet resource ID when transitHubConnectionType is Peering.')
 param transitHubRemoteVnetId string = ''
 
-@description('Type of connection for the transit hub.')
-@allowed(['Gateway', 'ExpressRoute', 'Peering'])
-param transitHubConnectionType string = 'Gateway'
+@description('Community endpoint rule update mode.')
+param communityEndpointUpdateMode ('Automatic' | 'Manual') = 'Automatic'
 
-@description('Source address space for remote connections (CIDR notation, comma-separated for multiple ranges).')
-@metadata({
-  example: '172.16.0.0/23'
-})
-param remoteSourceAddressSpace string = '172.16.0.0/23'
+@description('Enclave endpoint rule update mode.')
+param enclaveEndpointUpdateMode ('Automatic' | 'Manual') = 'Automatic'
 
-// ========================================
-// VARIABLES
-// ========================================
+@description('Dedicated hub name used by all enclave VNets.')
+param dedicatedHubName string = 'dh-enclaves'
 
-// Governed services configuration
+@description('Dedicated hub designation.')
+@allowed([
+  'Pooled'
+  'Reserved'
+])
+param dedicatedHubDesignation string = 'Pooled'
+
+@description('Service Catalog resource name.')
+param serviceCatalogName string = 'sc-${scenario}-${uniqueNumber}'
+
+@description('Enable workload deployment in each enclave.')
+param deployWorkload bool = true
+
+@description('Whether subnets can communicate with each other in every enclave.')
+param allowSubnetCommunication bool = false
+
+@description('Whether Azure Bastion is enabled in every enclave.')
+param bastionEnabled bool = false
+
+@description('Whether enclave-specific policy overrides are applied.')
+param allowEnclavePolicyOverrides bool = false
+
+@description('Require approval for community endpoint updates.')
+param requireCommunityEndpointUpdateApproval bool = false
+
+@description('Require approval for community maintenance mode changes.')
+param requireCommunityMaintenanceModeApproval bool = false
+
+@description('Require approval for connection creation on the community.')
+param requireCommunityConnectionCreationApproval bool = false
+
+@description('Require approval for connection updates on the community.')
+param requireCommunityConnectionUpdateApproval bool = false
+
+@description('Require approval for enclave creation on the community.')
+param requireEnclaveCreationApproval bool = false
+
+@description('Require approval for enclave endpoint updates on the community.')
+param requireCommunityEnclaveEndpointUpdateApproval bool = false
+
+@description('Require approval for enclave maintenance mode changes on the community.')
+param requireCommunityEnclaveMaintenanceModeApproval bool = false
+
+@description('Require approval for connection creation on each enclave.')
+param requireEnclaveConnectionCreationApproval bool = false
+
+@description('Require approval for connection updates on each enclave.')
+param requireEnclaveConnectionUpdateApproval bool = false
+
+@description('Require approval for endpoint updates on each enclave.')
+param requireEnclaveEndpointUpdateApproval bool = false
+
+@description('Require approval for maintenance mode changes on each enclave.')
+param requireEnclaveMaintenanceModeApproval bool = false
+
+@description('Minimum approvers required by approval settings. Must be between 1 and 5 even when an approval policy is NotRequired.')
+@minValue(1)
+@maxValue(5)
+param minimumRequiredApprovers int = 1
+
+@description('Tags applied to resources.')
+param tags object = {
+  'created-by': 'deploy-azure-enclave2-draft'
+  'deploy-scenario': scenario
+}
+
+var effectiveEnclaveNames = [
+  avdEnclaveName
+  sharedEnclaveName
+  project1EnclaveName
+  project2EnclaveName
+]
+var effectiveCommunityName = trim(communityName)
+var uniqueToken = substring(uniqueString(deployment().name, location), 0, 4)
+
+var transitOptions = transitHubConnectionType == 'Peering'
+  ? {
+      type: 'Peering'
+      params: {
+        remoteVirtualNetworkId: transitHubRemoteVnetId
+      }
+    }
+  : {
+      type: transitHubConnectionType == 'ExpressRoute' ? 'ExpressRoute' : 'Gateway'
+      params: {
+        scaleUnits: transitHubScaleUnits
+      }
+    }
+
+var sacaEnclaveDefinitions = [
+  {
+    nameSuffix: 'identity'
+    workloadNamePrefix: 'id-adds'
+    workloadResourceGroupPrefix: 'id-adds'
+    tags: {
+      department: 'CommunitySharedServices'
+      company: 'CommunityOversight'
+    }
+  }
+  {
+    nameSuffix: 'operations'
+    workloadNamePrefix: 'operations'
+    workloadResourceGroupPrefix: 'operations'
+    tags: {
+      department: 'CommunityOpsDept'
+      company: 'CommunityOversight'
+    }
+  }
+  {
+    nameSuffix: 'shared'
+    workloadNamePrefix: 'shared-apps'
+    workloadResourceGroupPrefix: 'shared-apps'
+    tags: {
+      department: 'CommunitySharedServices'
+      company: 'CommunityOversight'
+    }
+  }
+  {
+    nameSuffix: 'mission'
+    workloadNamePrefix: 'mission-apps'
+    workloadResourceGroupPrefix: 'mission-apps'
+    tags: {
+      department: 'mission'
+      company: 'TBD'
+    }
+  }
+]
+
+var eduEnclaveDefinitions = [
+  {
+    nameSuffix: 'proj1'
+    workloadNamePrefix: 'project1'
+    workloadResourceGroupPrefix: 'project1'
+    tags: {
+      department: 'ResearchProject1Dept'
+      company: 'ResearchProject1Company'
+    }
+  }
+  {
+    nameSuffix: 'proj2'
+    workloadNamePrefix: 'project2'
+    workloadResourceGroupPrefix: 'project2'
+    tags: {
+      department: 'ResearchProject2Dept'
+      company: 'ResearchProject2Company'
+    }
+  }
+  {
+    nameSuffix: 'shared'
+    workloadNamePrefix: 'shared'
+    workloadResourceGroupPrefix: 'shared'
+    tags: {
+      department: 'SharedServicesDept'
+      company: 'SharedServicesCompany'
+    }
+  }
+  {
+    nameSuffix: 'Enterp'
+    workloadNamePrefix: 'enterp'
+    workloadResourceGroupPrefix: 'enterp'
+    tags: {
+      department: 'EnterpriseDept'
+      company: 'EnterpriseCompany'
+    }
+  }
+]
+
+var enclaveDefinitions = scenario == 'saca' ? sacaEnclaveDefinitions : eduEnclaveDefinitions
+var effectiveEnclaveSubscriptionId = resourceGroupLayout == 'one' || empty(trim(enclaveSubscriptionId)) ? communitySubscriptionId : trim(enclaveSubscriptionId)
+var effectiveEnclaveResourceGroupName = resourceGroupLayout == 'one' ? communityResourceGroupName : enclaveResourceGroupName
+var standardSubnetConfigurations = [
+  {
+    subnetName: 'PrivateEndpointSubnet'
+    networkPrefixSize: 26
+  }
+  {
+    subnetName: 'WorkloadSubnet'
+    networkPrefixSize: 26
+  }
+  {
+    subnetName: 'AppSubnet'
+    networkPrefixSize: 26
+  }
+]
+var communityApprovalSettings = {
+  communityEndpointUpdate: {
+    approvalPolicy: requireCommunityEndpointUpdateApproval ? 'Required' : 'NotRequired'
+    mandatoryApprovers: []
+    minimumApproversRequired: minimumRequiredApprovers
+  }
+  communityMaintenanceMode: {
+    approvalPolicy: requireCommunityMaintenanceModeApproval ? 'Required' : 'NotRequired'
+    mandatoryApprovers: []
+    minimumApproversRequired: minimumRequiredApprovers
+  }
+  connectionCreation: {
+    approvalPolicy: requireCommunityConnectionCreationApproval ? 'Required' : 'NotRequired'
+    mandatoryApprovers: []
+    minimumApproversRequired: minimumRequiredApprovers
+  }
+  connectionUpdate: {
+    approvalPolicy: requireCommunityConnectionUpdateApproval ? 'Required' : 'NotRequired'
+    mandatoryApprovers: []
+    minimumApproversRequired: minimumRequiredApprovers
+  }
+  enclaveCreation: {
+    approvalPolicy: requireEnclaveCreationApproval ? 'Required' : 'NotRequired'
+    mandatoryApprovers: []
+    minimumApproversRequired: minimumRequiredApprovers
+  }
+  enclaveEndpointUpdate: {
+    approvalPolicy: requireCommunityEnclaveEndpointUpdateApproval ? 'Required' : 'NotRequired'
+    mandatoryApprovers: []
+    minimumApproversRequired: minimumRequiredApprovers
+  }
+  enclaveMaintenanceMode: {
+    approvalPolicy: requireCommunityEnclaveMaintenanceModeApproval ? 'Required' : 'NotRequired'
+    mandatoryApprovers: []
+    minimumApproversRequired: minimumRequiredApprovers
+  }
+}
+var enclaveApprovalSettings = {
+  connectionCreation: {
+    approvalPolicy: requireEnclaveConnectionCreationApproval ? 'Required' : 'NotRequired'
+    mandatoryApprovers: []
+    minimumApproversRequired: minimumRequiredApprovers
+  }
+  connectionUpdate: {
+    approvalPolicy: requireEnclaveConnectionUpdateApproval ? 'Required' : 'NotRequired'
+    mandatoryApprovers: []
+    minimumApproversRequired: minimumRequiredApprovers
+  }
+  enclaveEndpointUpdate: {
+    approvalPolicy: requireEnclaveEndpointUpdateApproval ? 'Required' : 'NotRequired'
+    mandatoryApprovers: []
+    minimumApproversRequired: minimumRequiredApprovers
+  }
+  enclaveMaintenanceMode: {
+    approvalPolicy: requireEnclaveMaintenanceModeApproval ? 'Required' : 'NotRequired'
+    mandatoryApprovers: []
+    minimumApproversRequired: minimumRequiredApprovers
+  }
+}
 var governedServices = [
   { serviceId: 'AKS', option: 'Allow', enforcement: 'Enabled', policyAction: 'Enforce' }
   { serviceId: 'AppService', option: 'Allow', enforcement: 'Enabled', policyAction: 'Enforce' }
@@ -192,33 +381,9 @@ var governedServices = [
   { serviceId: 'PrivateDNSZones', option: 'Allow', enforcement: 'Enabled', policyAction: 'Enforce' }
   { serviceId: 'DataConnectors', option: 'Allow', enforcement: 'Enabled', policyAction: 'Enforce' }
 ]
-
-var effectiveWorkloadNames = length(workloadNames) > 0 ? workloadNames : [
-  workloadName
-]
-
-// Transit option based on connection type
-var transitOptions = transitHubConnectionType == 'Peering'
-  ? {
-      type: transitHubConnectionType
-      params: {
-        remoteVirtualNetworkId: transitHubRemoteVnetId
-      }
-    }
-  : {
-      type: transitHubConnectionType
-      params: {
-        scaleUnits: 2
-      }
-    }
-
-// ========================================
-// MODULES
-// ========================================
-
-// Create resource group for community resources
 module communityResourceGroup './modules/newResourceGroup.bicep' = {
   scope: subscription(communitySubscriptionId)
+  name: 'rg-community-${scenario}-${uniqueNumber}'
   params: {
     resourceGroupName: communityResourceGroupName
     location: location
@@ -228,112 +393,248 @@ module communityResourceGroup './modules/newResourceGroup.bicep' = {
 
 module community './modules/community.bicep' = {
   scope: resourceGroup(communitySubscriptionId, communityResourceGroupName)
-  name: 'cmt-${prefix}-com-${suffix}'
+  name: 'deploy-community-${scenario}-${uniqueNumber}'
   params: {
-    communityName: 'cmt-${prefix}-com-${suffix}'
+    communityName: effectiveCommunityName
     addressSpace: communityAddressSpace
     location: location
     tags: tags
     maintenanceModeConfiguration: {
-      mode: communityMaintenanceModeMode
-      justification: communityMaintenanceModeJustification
-      principals: communityMaintenanceModePrincipals
+      mode: 'Off'
+      justification: 'Off'
+      principals: []
     }
+    approvalSettings: communityApprovalSettings
     governedServiceList: governedServices
+    policyOverride: allowEnclavePolicyOverrides ? 'Enclave' : null
   }
   dependsOn: [
     communityResourceGroup
+  ]
+}
+
+module serviceCatalog './modules/service-catalog.bicep' = {
+  scope: resourceGroup(communitySubscriptionId, communityResourceGroupName)
+  name: 'deploy-service-catalog-${scenario}-${uniqueNumber}'
+  params: {
+    serviceCatalogName: serviceCatalogName
+    location: location
+    tags: tags
+  }
+  dependsOn: [
+    community
+  ]
+}
+
+module dedicatedHub './modules/dedicated-hub.bicep' = {
+  scope: resourceGroup(communitySubscriptionId, communityResourceGroupName)
+  name: 'deploy-dedicatedhub-${dedicatedHubName}-${uniqueNumber}'
+  params: {
+    communityName: community.outputs.name
+    dedicatedHubName: dedicatedHubName
+    designation: dedicatedHubDesignation
+    location: hubAndEnclaveRegion
+    tags: tags
+  }
+}
+
+module enclaveResourceGroup './modules/newResourceGroup.bicep' = if (resourceGroupLayout == 'two') {
+  scope: subscription(effectiveEnclaveSubscriptionId)
+  name: 'rg-enclaves-${scenario}-${uniqueNumber}'
+  params: {
+    resourceGroupName: enclaveResourceGroupName
+    location: hubAndEnclaveRegion
+    resourceGroupTags: tags
+  }
+}
+
+module enclaves './modules/enclave.bicep' = [for (enclaveDef, i) in enclaveDefinitions: {
+  scope: resourceGroup(effectiveEnclaveSubscriptionId, effectiveEnclaveResourceGroupName)
+  name: 'deploy-enclave-${scenario}-${uniqueNumber}-${enclaveDef.nameSuffix}'
+  params: {
+    communityResourceId: community.outputs.resourceId
+    enclaveName: effectiveEnclaveNames[i]
+    networkSize: enclaveNetworkSize
+    location: hubAndEnclaveRegion
+    dedicatedHubResourceId: dedicatedHub.outputs.dedicatedHubResourceId
+    allowSubnetCommunication: allowSubnetCommunication
+    bastionEnabled: bastionEnabled
+    tags: union(tags, enclaveDef.tags)
+    subnetConfigurationsList: standardSubnetConfigurations
+    approvalSettings: enclaveApprovalSettings
+    maintenanceModeConfiguration: {
+      mode: 'Off'
+      justification: 'Off'
+      principals: []
+    }
+    deployWorkload: deployWorkload
+    workloadNames: [
+      'wl-${enclaveDef.workloadNamePrefix}-${uniqueNumber}-${uniqueToken}'
+    ]
+    workloadResourceGroupName: 'rg-${enclaveDef.workloadResourceGroupPrefix}-${uniqueNumber}-${uniqueToken}'
+  }
+  dependsOn: [
+    communityResourceGroup
+    enclaveResourceGroup
+  ]
+}]
+
+module transitHub './modules/transit-hub.bicep' = if (deployTransitHub) {
+  scope: resourceGroup(communitySubscriptionId, communityResourceGroupName)
+  name: 'deploy-transithub-${transitHubName}-${uniqueNumber}'
+  params: {
+    communityName: community.outputs.name
+    transitHubName: transitHubName
+    transitOption: transitOptions
+    location: hubAndEnclaveRegion
+    tags: tags
+  }
+  dependsOn: [
+    enclaves[0]
   ]
 }
 
 module communityEndpointRules './endpoints/community-endpoint-rules.bicep' = {
   scope: resourceGroup(communitySubscriptionId, communityResourceGroupName)
-  name: 'community-endpoint-rules-${prefix}-${suffix}'
-  dependsOn: [
-    communityResourceGroup
-    community
-  ]
-}
-
-module communityEndpointMsftAzure './modules/community-endpoint.bicep' = {
-  scope: resourceGroup(communitySubscriptionId, communityResourceGroupName)
+  name: 'load-community-endpoint-rules-${uniqueNumber}'
   params: {
-    communityEndpointName: 'ce-${prefix}-msftAz-${suffix}'
-    communityName: community.outputs.name
-    communityEndpointRuleCollection: communityEndpointRules.outputs.azurePortalEndpointRules
-    location: location
+    transitHubResourceId: deployTransitHub ? transitHub!.outputs.transitHubResourceId : ''
   }
 }
 
-module communityEndpointWinUpdate './modules/community-endpoint.bicep' = {
+module communityEndpointExternal './modules/community-endpoint.bicep' = if (deployTransitHub) {
   scope: resourceGroup(communitySubscriptionId, communityResourceGroupName)
+  name: 'deploy-ce-external-${uniqueNumber}'
   params: {
-    communityEndpointName: 'ce-${prefix}-winupd-${suffix}'
     communityName: community.outputs.name
-    communityEndpointRuleCollection: communityEndpointRules.outputs.windowsUpdateEndpointRules
+    communityEndpointName: 'ce-external-community-${uniqueNumber}'
     location: location
+    tags: tags
+    communityEndpointRuleCollection: communityEndpointRules.outputs.externalCommunityEndpointRules
+    updateMode: communityEndpointUpdateMode
+  }
+}
+
+module communityEndpointDataSource './modules/community-endpoint.bicep' = {
+  scope: resourceGroup(communitySubscriptionId, communityResourceGroupName)
+  name: 'deploy-ce-data-${uniqueNumber}'
+  params: {
+    communityName: community.outputs.name
+    communityEndpointName: 'ce-data-source-${uniqueNumber}'
+    location: location
+    tags: tags
+    communityEndpointRuleCollection: communityEndpointRules.outputs.dataSourceEndpointRules
+    updateMode: communityEndpointUpdateMode
+  }
+}
+
+module communityEndpointDefaultPortal './modules/community-endpoint.bicep' = {
+  scope: resourceGroup(communitySubscriptionId, communityResourceGroupName)
+  name: 'deploy-ce-default-portal-${uniqueNumber}'
+  params: {
+    communityName: community.outputs.name
+    communityEndpointName: 'defaultPortal'
+    location: location
+    tags: tags
+    communityEndpointRuleCollection: concat(
+      communityEndpointRules.outputs.azurePortalEndpointRules,
+      communityEndpointRules.outputs.serviceCatalogEndpointRules
+    )
+    updateMode: communityEndpointUpdateMode
+  }
+}
+
+module communityEndpointWindowsUpdates './modules/community-endpoint.bicep' = {
+  scope: resourceGroup(communitySubscriptionId, communityResourceGroupName)
+  name: 'deploy-ce-win-updates-${uniqueNumber}'
+  params: {
+    communityName: community.outputs.name
+    communityEndpointName: 'ce-win-updates-${uniqueNumber}'
+    location: location
+    tags: tags
+    communityEndpointRuleCollection: communityEndpointRules.outputs.windowsUpdateEndpointRules
+    updateMode: communityEndpointUpdateMode
   }
 }
 
 module communityEndpointWinget './modules/community-endpoint.bicep' = {
   scope: resourceGroup(communitySubscriptionId, communityResourceGroupName)
+  name: 'deploy-ce-winget-${uniqueNumber}'
   params: {
-    communityEndpointName: 'ce-${prefix}-winget-${suffix}'
     communityName: community.outputs.name
-    communityEndpointRuleCollection: communityEndpointRules.outputs.wingetEndpointRules
+    communityEndpointName: 'ce-winget-${uniqueNumber}'
     location: location
-  }
-}
-
-module enc1ResourceGroup './modules/newResourceGroup.bicep' = {
-  scope: subscription(enclaveSubscriptionId)
-  params: {
-    resourceGroupName: enclave1ResourceGroupName
-    location: location
-    resourceGroupTags: tags
-  }
-}
-
-module enclave1 './modules/enclave.bicep' = {
-  scope: resourceGroup(enclaveSubscriptionId, enclave1ResourceGroupName)
-  name: enclaveName
-  params: {
-    enclaveName: enclaveName
-    communityResourceId: community.outputs.resourceId
     tags: tags
-    location: location
-    networkSize: networkSize
-    subnetConfigurationsList: enclaveSubnetConfigurations
-    maintenanceModeConfiguration: {
-      mode: enclaveMaintenanceModeMode
-      justification: enclaveMaintenanceModeJustification
-      principals: enclaveMaintenanceModePrincipals
-    }
-    deployWorkload: deployWorkload
-      workloadNames: effectiveWorkloadNames
-    workloadResourceGroupName: workloadResourceGroupName
+    communityEndpointRuleCollection: communityEndpointRules.outputs.wingetEndpointRules
+    updateMode: communityEndpointUpdateMode
   }
-  dependsOn: [
-    enc1ResourceGroup
-  ]
 }
 
-// Enclave-derived variables (computed from module outputs)
-// Includes enclave user specified subnets and management subnet
-var enclave1SourceAddressSpaceAllSubnets = '${join(map(enclave1.outputs.enclaveSubnetConfig, s => s.addressPrefix), ', ')}, ${split(enclave1.outputs.managedAddressSpace, '/')[0]}/26'
-// Use the first configured subnet for single-subnet connection flows
-var enclave1SourceAddressSpaceOneSubnet = enclave1.outputs.enclaveSubnetConfig[0].addressPrefix
-
-module enclaveEndpointWebApp './modules/enclave-endpoint.bicep' = {
-  scope: resourceGroup(enclaveSubscriptionId, enclave1ResourceGroupName)
+module enclaveEndpointSacaIdentity './modules/enclave-endpoint.bicep' = if (scenario == 'saca') {
+  scope: resourceGroup(effectiveEnclaveSubscriptionId, effectiveEnclaveResourceGroupName)
+  name: 'deploy-ee-identity-${uniqueNumber}'
   params: {
-    enclaveName: enclave1.outputs.name
-    endpointName: 'ee-${prefix}-${enclaveLabel}-${suffix}'
+    enclaveName: enclaves[0].outputs.name
+    endpointName: 'ee-ADDS'
     location: location
+    tags: tags
+    updateMode: enclaveEndpointUpdateMode
     rules: [
       {
-        endpointRuleName: 'enclave-web-app-subnet'
-        destination: enclave1.outputs.enclaveSubnetConfig[0].addressPrefix
+        endpointRuleName: 'ADDS-TCP'
+        destination: enclaves[0].outputs.enclaveAddressSpace
+        ports: '53,88,135,138,139,389,445,464,636,686,3268-3269,5722,9389,49152-65535'
+        protocols: [
+          'TCP'
+        ]
+      }
+      {
+        endpointRuleName: 'ADDS-UDP'
+        destination: enclaves[0].outputs.enclaveAddressSpace
+        ports: '53,389'
+        protocols: [
+          'UDP'
+        ]
+      }
+    ]
+  }
+}
+
+module enclaveEndpointEduShared './modules/enclave-endpoint.bicep' = if (scenario == 'edu') {
+  scope: resourceGroup(effectiveEnclaveSubscriptionId, effectiveEnclaveResourceGroupName)
+  name: 'deploy-ee-shared-${uniqueNumber}'
+  params: {
+    enclaveName: enclaves[2].outputs.name
+    endpointName: 'ee-shared'
+    location: location
+    tags: tags
+    updateMode: enclaveEndpointUpdateMode
+    rules: [
+      {
+        endpointRuleName: 'AVD'
+        destination: filter(enclaves[2].outputs.enclaveSubnetConfig, s => s.subnetName == 'WorkloadSubnet')[0].addressPrefix
+        ports: '53,88,135,138,139,389,445,464,636,686,3268-3269,5722,9389,49152-65535'
+        protocols: [
+          'TCP'
+        ]
+      }
+    ]
+  }
+}
+
+module enclaveEndpointEduProject1 './modules/enclave-endpoint.bicep' = if (scenario == 'edu') {
+  scope: resourceGroup(effectiveEnclaveSubscriptionId, effectiveEnclaveResourceGroupName)
+  name: 'deploy-ee-project1-${uniqueNumber}'
+  params: {
+    enclaveName: enclaves[0].outputs.name
+    endpointName: 'ee-project1-data'
+    location: location
+    tags: tags
+    updateMode: enclaveEndpointUpdateMode
+    rules: [
+      {
+        endpointRuleName: 'Project1-Data'
+        destination: filter(enclaves[0].outputs.enclaveSubnetConfig, s => s.subnetName == 'WorkloadSubnet')[0].addressPrefix
         ports: '443'
         protocols: [
           'TCP'
@@ -343,130 +644,156 @@ module enclaveEndpointWebApp './modules/enclave-endpoint.bicep' = {
   }
 }
 
-module enclaveConnectionMsftAzure './modules/enclave-connection.bicep' = {
-  scope: resourceGroup(enclaveSubscriptionId, enclave1ResourceGroupName)
-  name: 'ec-${prefix}-msftAz-${suffix}'
+var communityEndpointResourceIds = [
+  communityEndpointDataSource.outputs.communityEndpointResourceId
+  communityEndpointDefaultPortal.outputs.communityEndpointResourceId
+  communityEndpointWindowsUpdates.outputs.communityEndpointResourceId
+  communityEndpointWinget.outputs.communityEndpointResourceId
+  deployTransitHub ? communityEndpointExternal!.outputs.communityEndpointResourceId : ''
+]
+var portalConnectionDefinitions = [for (enclaveDef, i) in enclaveDefinitions: {
+  enclaveIndex: i
+  endpointIndex: 1
+  connectionName: 'ec-${toLower(enclaveDef.nameSuffix)}-portal-${uniqueNumber}'
+  includeAllSubnets: false
+}]
+var windowsUpdateConnectionDefinitions = [for (enclaveDef, i) in enclaveDefinitions: {
+  enclaveIndex: i
+  endpointIndex: 2
+  connectionName: 'ec-${toLower(enclaveDef.nameSuffix)}-winupd-${uniqueNumber}'
+  includeAllSubnets: true
+}]
+var wingetConnectionDefinitions = [for (enclaveDef, i) in enclaveDefinitions: {
+  enclaveIndex: i
+  endpointIndex: 3
+  connectionName: 'ec-${toLower(enclaveDef.nameSuffix)}-winget-${uniqueNumber}'
+  includeAllSubnets: false
+}]
+var scenarioCommunityConnectionDefinitions = scenario == 'saca'
+  ? [
+      {
+        enclaveIndex: 2
+        endpointIndex: 0
+        connectionName: 'ec-shared-data-${uniqueNumber}'
+        includeAllSubnets: false
+      }
+      {
+        enclaveIndex: 2
+        endpointIndex: 4
+        connectionName: 'ec-shared-ext-${uniqueNumber}'
+        includeAllSubnets: false
+      }
+    ]
+  : [
+      {
+        enclaveIndex: 2
+        endpointIndex: 4
+        connectionName: 'ec-shared-ext-${uniqueNumber}'
+        includeAllSubnets: false
+      }
+    ]
+var communityConnectionDefinitions = concat(
+  portalConnectionDefinitions,
+  windowsUpdateConnectionDefinitions,
+  wingetConnectionDefinitions,
+  scenarioCommunityConnectionDefinitions
+)
+
+module communityEndpointConnections './modules/enclave-connection.bicep' = [for (connectionDef, i) in communityConnectionDefinitions: if (connectionDef.endpointIndex != 4 || deployTransitHub) {
+  scope: resourceGroup(effectiveEnclaveSubscriptionId, effectiveEnclaveResourceGroupName)
+  name: 'deploy-ec-${i}-${uniqueNumber}'
   params: {
-    connectionName: 'ec-${prefix}-msftAz-${suffix}'
-    sourceResourceId: enclave1.outputs.enclaveResourceId
-    destinationResourceId: communityEndpointMsftAzure.outputs.communityEndpointResourceId
-    sourceAddressSpace: enclave1SourceAddressSpaceAllSubnets
     communityResourceId: community.outputs.resourceId
+    sourceResourceId: enclaves[connectionDef.enclaveIndex].outputs.enclaveResourceId
+    destinationResourceId: communityEndpointResourceIds[connectionDef.endpointIndex]
+    sourceAddressSpace: connectionDef.includeAllSubnets
+      ? '${join(map(enclaves[connectionDef.enclaveIndex].outputs.enclaveSubnetConfig, s => s.addressPrefix), ', ')}, ${split(enclaves[connectionDef.enclaveIndex].outputs.managedAddressSpace, '/')[0]}/26'
+      : filter(enclaves[connectionDef.enclaveIndex].outputs.enclaveSubnetConfig, s => s.subnetName == 'WorkloadSubnet')[0].addressPrefix
     location: location
+    connectionName: connectionDef.connectionName
+    tags: tags
+  }
+}]
+
+var sacaIdentityConnectionDefinitions = [
+  { enclaveIndex: 1, suffix: 'ops' }
+  { enclaveIndex: 2, suffix: 'shared' }
+  { enclaveIndex: 3, suffix: 'mission' }
+]
+
+module sacaIdentityConnections './modules/enclave-connection.bicep' = [for (connectionDef, i) in sacaIdentityConnectionDefinitions: if (scenario == 'saca') {
+  scope: resourceGroup(effectiveEnclaveSubscriptionId, effectiveEnclaveResourceGroupName)
+  name: 'deploy-ec-${connectionDef.suffix}-id-${uniqueNumber}'
+  params: {
+    communityResourceId: community.outputs.resourceId
+    sourceResourceId: enclaves[connectionDef.enclaveIndex].outputs.enclaveResourceId
+    destinationResourceId: enclaveEndpointSacaIdentity!.outputs.endpointId
+    sourceAddressSpace: filter(enclaves[connectionDef.enclaveIndex].outputs.enclaveSubnetConfig, s => s.subnetName == 'WorkloadSubnet')[0].addressPrefix
+    location: location
+    connectionName: 'ec-${connectionDef.suffix}-id-${uniqueNumber}'
+    tags: tags
+  }
+}]
+
+module eduProject1Connection './modules/enclave-connection.bicep' = if (scenario == 'edu') {
+  scope: resourceGroup(effectiveEnclaveSubscriptionId, effectiveEnclaveResourceGroupName)
+  name: 'deploy-ec-enterp-proj1-${uniqueNumber}'
+  params: {
+    communityResourceId: community.outputs.resourceId
+    sourceResourceId: enclaves[3].outputs.enclaveResourceId
+    destinationResourceId: enclaveEndpointEduProject1!.outputs.endpointId
+    sourceAddressSpace: filter(enclaves[3].outputs.enclaveSubnetConfig, s => s.subnetName == 'WorkloadSubnet')[0].addressPrefix
+    location: location
+    connectionName: 'ec-enterp-proj1-${uniqueNumber}'
     tags: tags
   }
 }
 
-module enclaveConnectionWinUpdate './modules/enclave-connection.bicep' = {
-  scope: resourceGroup(enclaveSubscriptionId, enclave1ResourceGroupName)
-  name: 'ec-${prefix}-winUpdate-${suffix}'
-  params: {
-    connectionName: 'ec-${prefix}-winUpdate-${suffix}'
-    sourceResourceId: enclave1.outputs.enclaveResourceId
-    destinationResourceId: communityEndpointWinUpdate.outputs.communityEndpointResourceId
-    sourceAddressSpace: enclave1SourceAddressSpaceAllSubnets
-    communityResourceId: community.outputs.resourceId
-    location: location
-    tags: tags
-  }
-}
-
-module enclaveConnectionWinget './modules/enclave-connection.bicep' = {
-  scope: resourceGroup(enclaveSubscriptionId, enclave1ResourceGroupName)
-  params: {
-    connectionName: 'ec-${prefix}-winget-${suffix}'
-    sourceResourceId: enclave1.outputs.enclaveResourceId
-    destinationResourceId: communityEndpointWinget.outputs.communityEndpointResourceId
-    sourceAddressSpace: enclave1SourceAddressSpaceOneSubnet
-    communityResourceId: community.outputs.resourceId
-    location: location
-    tags: tags
-  }
-}
-
-module enclaveConnectionWebApp './modules/enclave-connection.bicep' = {
-  scope: resourceGroup(enclaveSubscriptionId, enclave1ResourceGroupName)
-  params: {
-    connectionName: 'ec-${prefix}-${enclaveLabel}-${suffix}'
-    sourceResourceId: enclave1.outputs.enclaveResourceId
-    destinationResourceId: enclaveEndpointWebApp.outputs.endpointId
-    sourceAddressSpace: enclave1SourceAddressSpaceOneSubnet
-    communityResourceId: community.outputs.resourceId
-    location: location
-    tags: tags
-  }
-}
-
-module transitHub './modules/transit-hub.bicep' = if (deployTransitHub) {
+module transitHubToSacaIdentity './modules/enclave-connection.bicep' = if (deployTransitHub && scenario == 'saca') {
   scope: resourceGroup(communitySubscriptionId, communityResourceGroupName)
+  name: 'deploy-ec-transit-identity-${uniqueNumber}'
   params: {
-    transitHubName: 'tHub-${prefix}-onprem-${suffix}'
-    communityName: community.outputs.name
-    transitOption: transitOptions
-    location: location
-    tags: tags
-  }
-  dependsOn: [
-    enclave1 // Required: VWAN hub for enclave must be deployed before transit hub
-  ]
-}
-
-module transitHubInboundConnection './modules/enclave-connection.bicep' = if (deployTransitHub) {
-  scope: resourceGroup(communitySubscriptionId, communityResourceGroupName)
-  params: {
-    connectionName: 'ec-${prefix}-thub-${suffix}'
+    communityResourceId: community.outputs.resourceId
     sourceResourceId: transitHub!.outputs.transitHubResourceId
-    destinationResourceId: enclaveEndpointWebApp.outputs.endpointId
-    sourceAddressSpace: remoteSourceAddressSpace // Address space to connect to on remote side, comma separated list of CIDRs
-    communityResourceId: community.outputs.resourceId
+    destinationResourceId: enclaveEndpointSacaIdentity!.outputs.endpointId
+    sourceAddressSpace: '172.16.18.0/24'
     location: location
+    connectionName: 'ec-ext-id-${uniqueNumber}'
     tags: tags
   }
 }
 
-// ========================================
-// OUTPUTS
-// ========================================
+module transitHubToEduShared './modules/enclave-connection.bicep' = if (deployTransitHub && scenario == 'edu') {
+  scope: resourceGroup(communitySubscriptionId, communityResourceGroupName)
+  name: 'deploy-ec-transit-shared-${uniqueNumber}'
+  params: {
+    communityResourceId: community.outputs.resourceId
+    sourceResourceId: transitHub!.outputs.transitHubResourceId
+    destinationResourceId: enclaveEndpointEduShared!.outputs.endpointId
+    sourceAddressSpace: '172.16.18.0/24'
+    location: location
+    connectionName: 'ec-ext-shared-${uniqueNumber}'
+    tags: tags
+  }
+}
 
-@description('The resource ID of the deployed community.')
+@description('Draft output: scenario deployed by deploy-azure-enclave2.')
+output selectedScenario string = scenario
+
+@description('Resource ID of the deployed community.')
 output communityResourceId string = community.outputs.resourceId
 
-@description('The name of the deployed community.')
-output communityName string = community.outputs.name
+@description('Resource ID of the Service Catalog in the community resource group.')
+output serviceCatalogResourceId string = serviceCatalog.outputs.serviceCatalogResourceId
 
-@description('The resource ID of the deployed enclave.')
-output enclaveResourceId string = enclave1.outputs.enclaveResourceId
+@description('Resource ID of the dedicated hub used by enclaves.')
+output dedicatedHubResourceId string = dedicatedHub.outputs.dedicatedHubResourceId
 
-@description('The name of the deployed enclave.')
-output enclaveName string = enclave1.outputs.name
+@description('Resource IDs of deployed enclaves.')
+output enclaveResourceIds array = [for i in range(0, length(enclaveDefinitions)): enclaves[i].outputs.enclaveResourceId]
 
-@description('The address space of the enclave.')
-output enclaveAddressSpace string = enclave1.outputs.enclaveAddressSpace
+@description('Resource IDs of workload resources created under enclaves.')
+output workloadResourceIds array = [for i in range(0, length(enclaveDefinitions)): enclaves[i].outputs.workloadResourceIds]
 
-@description('The subnet configurations of the enclave.')
-output enclaveSubnetConfig array = enclave1.outputs.enclaveSubnetConfig
-
-@description('The resource ID of the transit hub.')
+@description('Resource ID of the transit hub when enabled.')
 output transitHubResourceId string = deployTransitHub ? transitHub!.outputs.transitHubResourceId : ''
-
-@description('The resource ID of the enclave endpoint.')
-output enclaveEndpointResourceId string = enclaveEndpointWebApp.outputs.endpointId
-
-@description('The resource ID of the workload (if deployed).')
-output workloadResourceId string = enclave1.outputs.workloadResourceId
-
-@description('Array of all community endpoint resource IDs.')
-output communityEndpointIds array = [
-  communityEndpointMsftAzure.outputs.communityEndpointResourceId
-  communityEndpointWinUpdate.outputs.communityEndpointResourceId
-  communityEndpointWinget.outputs.communityEndpointResourceId
-]
-
-@description('Array of all enclave connection resource IDs.')
-output enclaveConnectionIds array = [
-  enclaveConnectionMsftAzure.outputs.enclaveConnectionId
-  enclaveConnectionWinUpdate.outputs.enclaveConnectionId
-  enclaveConnectionWinget.outputs.enclaveConnectionId
-  enclaveConnectionWebApp.outputs.enclaveConnectionId
-]
-
