@@ -5,8 +5,8 @@
   "metadata": {
     "_generator": {
       "name": "bicep",
-      "version": "0.48.1.52935",
-      "templateHash": "8063411352262896039"
+      "version": "0.45.15.27210",
+      "templateHash": "5825314417080447159"
     }
   },
   "parameters": {
@@ -701,8 +701,8 @@
           "metadata": {
             "_generator": {
               "name": "bicep",
-              "version": "0.48.1.52935",
-              "templateHash": "10807893377087913175"
+              "version": "0.45.15.27210",
+              "templateHash": "7558934911608931149"
             },
             "name": "Resource Group Creation",
             "description": "Creates a new resource group at the subscription scope with configurable location and tags.",
@@ -812,8 +812,8 @@
           "metadata": {
             "_generator": {
               "name": "bicep",
-              "version": "0.48.1.52935",
-              "templateHash": "16101012163232473555"
+              "version": "0.45.15.27210",
+              "templateHash": "3666411121422896032"
             },
             "name": "Community Module",
             "description": "This module deploys a community resource which is the hub of the Azure Enclave hub and spoke architecture."
@@ -1267,8 +1267,8 @@
           "metadata": {
             "_generator": {
               "name": "bicep",
-              "version": "0.48.1.52935",
-              "templateHash": "2801904662645989547"
+              "version": "0.45.15.27210",
+              "templateHash": "6372443230996012995"
             }
           },
           "parameters": {
@@ -1351,8 +1351,8 @@
           "metadata": {
             "_generator": {
               "name": "bicep",
-              "version": "0.48.1.52935",
-              "templateHash": "4143151595181666909"
+              "version": "0.45.15.27210",
+              "templateHash": "8209840645507557025"
             }
           },
           "parameters": {
@@ -1469,8 +1469,8 @@
           "metadata": {
             "_generator": {
               "name": "bicep",
-              "version": "0.48.1.52935",
-              "templateHash": "10807893377087913175"
+              "version": "0.45.15.27210",
+              "templateHash": "7558934911608931149"
             },
             "name": "Resource Group Creation",
             "description": "Creates a new resource group at the subscription scope with configurable location and tags.",
@@ -1606,8 +1606,8 @@
           "metadata": {
             "_generator": {
               "name": "bicep",
-              "version": "0.48.1.52935",
-              "templateHash": "4054035670403097298"
+              "version": "0.45.15.27210",
+              "templateHash": "7251251303843553251"
             }
           },
           "definitions": {
@@ -2058,8 +2058,8 @@
           "metadata": {
             "_generator": {
               "name": "bicep",
-              "version": "0.48.1.52935",
-              "templateHash": "14833967811201027598"
+              "version": "0.45.15.27210",
+              "templateHash": "11233381703885993560"
             }
           },
           "definitions": {
@@ -2237,8 +2237,8 @@
           "metadata": {
             "_generator": {
               "name": "bicep",
-              "version": "0.48.1.52935",
-              "templateHash": "12816123258788696686"
+              "version": "0.45.15.27210",
+              "templateHash": "8173239528489251168"
             }
           },
           "definitions": {
@@ -2638,8 +2638,8 @@
           "metadata": {
             "_generator": {
               "name": "bicep",
-              "version": "0.48.1.52935",
-              "templateHash": "9373507408152378832"
+              "version": "0.45.15.27210",
+              "templateHash": "12061063100515455870"
             }
           },
           "definitions": {
@@ -2880,8 +2880,8 @@
           "metadata": {
             "_generator": {
               "name": "bicep",
-              "version": "0.48.1.52935",
-              "templateHash": "9373507408152378832"
+              "version": "0.45.15.27210",
+              "templateHash": "12061063100515455870"
             }
           },
           "definitions": {
@@ -3122,8 +3122,8 @@
           "metadata": {
             "_generator": {
               "name": "bicep",
-              "version": "0.48.1.52935",
-              "templateHash": "9373507408152378832"
+              "version": "0.45.15.27210",
+              "templateHash": "12061063100515455870"
             }
           },
           "definitions": {
@@ -3364,8 +3364,8 @@
           "metadata": {
             "_generator": {
               "name": "bicep",
-              "version": "0.48.1.52935",
-              "templateHash": "9373507408152378832"
+              "version": "0.45.15.27210",
+              "templateHash": "12061063100515455870"
             }
           },
           "definitions": {
@@ -3606,8 +3606,8 @@
           "metadata": {
             "_generator": {
               "name": "bicep",
-              "version": "0.48.1.52935",
-              "templateHash": "9373507408152378832"
+              "version": "0.45.15.27210",
+              "templateHash": "12061063100515455870"
             }
           },
           "definitions": {
@@ -3866,8 +3866,8 @@
           "metadata": {
             "_generator": {
               "name": "bicep",
-              "version": "0.48.1.52935",
-              "templateHash": "2639722256885656912"
+              "version": "0.45.15.27210",
+              "templateHash": "13951566666127520085"
             }
           },
           "definitions": {
@@ -4068,8 +4068,8 @@
           "metadata": {
             "_generator": {
               "name": "bicep",
-              "version": "0.48.1.52935",
-              "templateHash": "2639722256885656912"
+              "version": "0.45.15.27210",
+              "templateHash": "13951566666127520085"
             }
           },
           "definitions": {
@@ -4269,8 +4269,8 @@
           "metadata": {
             "_generator": {
               "name": "bicep",
-              "version": "0.48.1.52935",
-              "templateHash": "2639722256885656912"
+              "version": "0.45.15.27210",
+              "templateHash": "13951566666127520085"
             }
           },
           "definitions": {
@@ -4465,8 +4465,8 @@
           "metadata": {
             "_generator": {
               "name": "bicep",
-              "version": "0.48.1.52935",
-              "templateHash": "3186741483528302736"
+              "version": "0.45.15.27210",
+              "templateHash": "3489255881707361164"
             }
           },
           "parameters": {
@@ -4632,8 +4632,8 @@
           "metadata": {
             "_generator": {
               "name": "bicep",
-              "version": "0.48.1.52935",
-              "templateHash": "3186741483528302736"
+              "version": "0.45.15.27210",
+              "templateHash": "3489255881707361164"
             }
           },
           "parameters": {
@@ -4789,8 +4789,8 @@
           "metadata": {
             "_generator": {
               "name": "bicep",
-              "version": "0.48.1.52935",
-              "templateHash": "3186741483528302736"
+              "version": "0.45.15.27210",
+              "templateHash": "3489255881707361164"
             }
           },
           "parameters": {
@@ -4946,8 +4946,8 @@
           "metadata": {
             "_generator": {
               "name": "bicep",
-              "version": "0.48.1.52935",
-              "templateHash": "3186741483528302736"
+              "version": "0.45.15.27210",
+              "templateHash": "3489255881707361164"
             }
           },
           "parameters": {
@@ -5102,8 +5102,8 @@
           "metadata": {
             "_generator": {
               "name": "bicep",
-              "version": "0.48.1.52935",
-              "templateHash": "3186741483528302736"
+              "version": "0.45.15.27210",
+              "templateHash": "3489255881707361164"
             }
           },
           "parameters": {

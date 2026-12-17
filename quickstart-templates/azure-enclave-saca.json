@@ -6,7 +6,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.45.15.27210",
-      "templateHash": "15226950716508142829"
+      "templateHash": "14442085898901771159"
     }
   },
   "definitions": {
@@ -89,6 +89,24 @@
         "description": "Name of the transit hub."
       }
     },
+    "dedicatedHubName": {
+      "type": "string",
+      "defaultValue": "dh-enclaves",
+      "metadata": {
+        "description": "Name of the dedicated hub used by enclave VNets."
+      }
+    },
+    "dedicatedHubDesignation": {
+      "type": "string",
+      "defaultValue": "Pooled",
+      "allowedValues": [
+        "Pooled",
+        "Reserved"
+      ],
+      "metadata": {
+        "description": "Designation for dedicated hub capacity allocation."
+      }
+    },
     "scaleUnits": {
       "type": "int",
       "defaultValue": 2,
@@ -108,6 +126,13 @@
       "defaultValue": "[resourceGroup().location]",
       "metadata": {
         "description": "Azure region for all resources."
+      }
+    },
+    "hubAndEnclaveRegion": {
+      "type": "string",
+      "defaultValue": "[parameters('location')]",
+      "metadata": {
+        "description": "Azure region selector for the dedicated transit hub and all enclave virtual networks."
       }
     },
     "enableTelemetry": {
@@ -286,7 +311,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.45.15.27210",
-              "templateHash": "17859242240321603803"
+              "templateHash": "3666411121422896032"
             },
             "name": "Community Module",
             "description": "This module deploys a community resource which is the hub of the Azure Enclave hub and spoke architecture."
@@ -586,6 +611,17 @@
                 "description": "The list of governed services for the community."
               }
             },
+            "policyOverride": {
+              "type": "string",
+              "allowedValues": [
+                "Enclave",
+                "None"
+              ],
+              "nullable": true,
+              "metadata": {
+                "description": "Whether enclave-specific policy overrides are applied. Omit to use the API default."
+              }
+            },
             "monitoringSettings": {
               "$ref": "#/definitions/monitoringSettingsType",
               "defaultValue": {
@@ -655,21 +691,7 @@
               "name": "[parameters('communityName')]",
               "location": "[parameters('location')]",
               "tags": "[parameters('tags')]",
-              "properties": {
-                "addressSpace": "[parameters('addressSpace')]",
-                "maintenanceModeConfiguration": "[parameters('maintenanceModeConfiguration')]",
-                "governedServiceList": "[parameters('governedServiceList')]",
-                "monitoringSettings": "[parameters('monitoringSettings')]",
-                "approvalSettings": {
-                  "communityEndpointUpdate": "[tryGet(parameters('approvalSettings'), 'communityEndpointUpdate')]",
-                  "communityMaintenanceMode": "[tryGet(parameters('approvalSettings'), 'communityMaintenanceMode')]",
-                  "connectionCreation": "[tryGet(parameters('approvalSettings'), 'connectionCreation')]",
-                  "connectionUpdate": "[tryGet(parameters('approvalSettings'), 'connectionUpdate')]",
-                  "enclaveCreation": "[tryGet(parameters('approvalSettings'), 'enclaveCreation')]",
-                  "enclaveEndpointUpdate": "[tryGet(parameters('approvalSettings'), 'enclaveEndpointUpdate')]",
-                  "enclaveMaintenanceMode": "[tryGet(parameters('approvalSettings'), 'enclaveMaintenanceMode')]"
-                }
-              }
+              "properties": "[union(createObject('addressSpace', parameters('addressSpace'), 'maintenanceModeConfiguration', parameters('maintenanceModeConfiguration'), 'governedServiceList', parameters('governedServiceList'), 'monitoringSettings', parameters('monitoringSettings'), 'approvalSettings', createObject('communityEndpointUpdate', tryGet(parameters('approvalSettings'), 'communityEndpointUpdate'), 'communityMaintenanceMode', tryGet(parameters('approvalSettings'), 'communityMaintenanceMode'), 'connectionCreation', tryGet(parameters('approvalSettings'), 'connectionCreation'), 'connectionUpdate', tryGet(parameters('approvalSettings'), 'connectionUpdate'), 'enclaveCreation', tryGet(parameters('approvalSettings'), 'enclaveCreation'), 'enclaveEndpointUpdate', tryGet(parameters('approvalSettings'), 'enclaveEndpointUpdate'), 'enclaveMaintenanceMode', tryGet(parameters('approvalSettings'), 'enclaveMaintenanceMode'))), if(equals(parameters('policyOverride'), null()), createObject(), createObject('policyOverride', parameters('policyOverride'))))]"
             }
           },
           "outputs": {
@@ -729,7 +751,7 @@
             "value": "[parameters('transitHubName')]"
           },
           "location": {
-            "value": "[parameters('location')]"
+            "value": "[parameters('hubAndEnclaveRegion')]"
           },
           "tags": {
             "value": {
@@ -907,6 +929,130 @@
       "dependsOn": [
         "community",
         "enclaveIdentity"
+      ]
+    },
+    "dedicatedHub": {
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2025-04-01",
+      "name": "[format('deploy-dedicatedhub-{0}', parameters('dedicatedHubName'))]",
+      "properties": {
+        "expressionEvaluationOptions": {
+          "scope": "inner"
+        },
+        "mode": "Incremental",
+        "parameters": {
+          "communityName": {
+            "value": "[reference('community').outputs.name.value]"
+          },
+          "dedicatedHubName": {
+            "value": "[parameters('dedicatedHubName')]"
+          },
+          "designation": {
+            "value": "[parameters('dedicatedHubDesignation')]"
+          },
+          "location": {
+            "value": "[parameters('hubAndEnclaveRegion')]"
+          },
+          "tags": {
+            "value": {
+              "department": "CommunitySharedServices",
+              "company": "CommunityOversight"
+            }
+          }
+        },
+        "template": {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "contentVersion": "1.0.0.0",
+          "metadata": {
+            "_generator": {
+              "name": "bicep",
+              "version": "0.45.15.27210",
+              "templateHash": "8209840645507557025"
+            }
+          },
+          "parameters": {
+            "communityName": {
+              "type": "string",
+              "metadata": {
+                "example": "cmt-example-001",
+                "description": "The name of the parent community."
+              }
+            },
+            "dedicatedHubName": {
+              "type": "string",
+              "metadata": {
+                "example": "dh-external-001",
+                "description": "The name of the dedicated hub."
+              },
+              "minLength": 3,
+              "maxLength": 30
+            },
+            "designation": {
+              "type": "string",
+              "defaultValue": "Pooled",
+              "allowedValues": [
+                "Pooled",
+                "Reserved"
+              ],
+              "metadata": {
+                "example": "Pooled",
+                "description": "Designation for the dedicated hub."
+              }
+            },
+            "location": {
+              "type": "string",
+              "defaultValue": "[resourceGroup().location]",
+              "metadata": {
+                "description": "The location of the resource."
+              }
+            },
+            "tags": {
+              "type": "object",
+              "defaultValue": {},
+              "metadata": {
+                "description": "Tags to be assigned to the dedicated hub."
+              }
+            }
+          },
+          "resources": [
+            {
+              "type": "Microsoft.Mission/communities/dedicatedHubs",
+              "apiVersion": "2026-04-01",
+              "name": "[format('{0}/{1}', parameters('communityName'), parameters('dedicatedHubName'))]",
+              "location": "[parameters('location')]",
+              "tags": "[parameters('tags')]",
+              "properties": {
+                "designation": "[parameters('designation')]"
+              }
+            }
+          ],
+          "outputs": {
+            "dedicatedHubResourceId": {
+              "type": "string",
+              "metadata": {
+                "description": "The resource ID of the created dedicated hub."
+              },
+              "value": "[resourceId('Microsoft.Mission/communities/dedicatedHubs', parameters('communityName'), parameters('dedicatedHubName'))]"
+            },
+            "name": {
+              "type": "string",
+              "metadata": {
+                "description": "The name of the dedicated hub."
+              },
+              "value": "[parameters('dedicatedHubName')]"
+            },
+            "location": {
+              "type": "string",
+              "metadata": {
+                "description": "The location where the dedicated hub was deployed."
+              },
+              "value": "[reference(resourceId('Microsoft.Mission/communities/dedicatedHubs', parameters('communityName'), parameters('dedicatedHubName')), '2026-04-01', 'full').location]"
+            }
+          }
+        }
+      },
+      "dependsOn": [
+        "community"
       ]
     },
     "communityEndpointRules": {
@@ -2512,7 +2658,10 @@
             "value": "[parameters('networkSize')]"
           },
           "location": {
-            "value": "[parameters('location')]"
+            "value": "[parameters('hubAndEnclaveRegion')]"
+          },
+          "dedicatedHubResourceId": {
+            "value": "[reference('dedicatedHub').outputs.dedicatedHubResourceId.value]"
           },
           "tags": {
             "value": {
@@ -2551,7 +2700,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.45.15.27210",
-              "templateHash": "336046805211589239"
+              "templateHash": "7251251303843553251"
             }
           },
           "definitions": {
@@ -2718,6 +2867,13 @@
                 "description": "Location for all resources."
               }
             },
+            "dedicatedHubResourceId": {
+              "type": "string",
+              "defaultValue": "",
+              "metadata": {
+                "description": "Optional dedicated hub resource ID to attach this enclave to."
+              }
+            },
             "maintenanceModeConfiguration": {
               "$ref": "#/definitions/maintenanceModeConfigurationType",
               "defaultValue": {
@@ -2798,6 +2954,13 @@
                 "description": "Whether communication between enclave subnets is allowed. Set to null to omit the property."
               }
             },
+            "bastionEnabled": {
+              "type": "bool",
+              "nullable": true,
+              "metadata": {
+                "description": "Whether Azure Bastion is enabled for the enclave. Set to null to omit the property."
+              }
+            },
             "includeApprovalSettings": {
               "type": "bool",
               "defaultValue": true,
@@ -2846,7 +3009,7 @@
             "effectiveWorkloadResourceGroupName": "[if(empty(trim(parameters('workloadResourceGroupName'))), format('wl-rg-{0}-{1}', toLower(parameters('enclaveName')), substring(uniqueString(deployment().name, parameters('location')), 0, 6)), trim(parameters('workloadResourceGroupName')))]",
             "effectiveWorkloadNames": "[if(greater(length(parameters('workloadNames')), 0), parameters('workloadNames'), createArray(parameters('workloadName')))]",
             "enclaveVirtualNetworkProperties": "[union(createObject('networkSize', parameters('networkSize'), 'subnetConfigurations', parameters('subnetConfigurationsList')), if(equals(parameters('allowSubnetCommunication'), null()), createObject(), createObject('allowSubnetCommunication', parameters('allowSubnetCommunication'))))]",
-            "enclaveProperties": "[union(createObject('communityResourceId', parameters('communityResourceId'), 'enclaveVirtualNetwork', variables('enclaveVirtualNetworkProperties'), 'maintenanceModeConfiguration', parameters('maintenanceModeConfiguration')), if(parameters('includeApprovalSettings'), createObject('approvalSettings', createObject('connectionCreation', tryGet(parameters('approvalSettings'), 'connectionCreation'), 'connectionUpdate', tryGet(parameters('approvalSettings'), 'connectionUpdate'), 'enclaveEndpointUpdate', tryGet(parameters('approvalSettings'), 'enclaveEndpointUpdate'), 'enclaveMaintenanceMode', tryGet(parameters('approvalSettings'), 'enclaveMaintenanceMode'))), createObject()))]"
+            "enclaveProperties": "[union(createObject('communityResourceId', parameters('communityResourceId'), 'enclaveVirtualNetwork', variables('enclaveVirtualNetworkProperties'), 'maintenanceModeConfiguration', parameters('maintenanceModeConfiguration')), if(equals(parameters('bastionEnabled'), null()), createObject(), createObject('bastionEnabled', parameters('bastionEnabled'))), if(empty(trim(parameters('dedicatedHubResourceId'))), createObject(), createObject('dedicatedHubResourceId', trim(parameters('dedicatedHubResourceId')))), if(parameters('includeApprovalSettings'), createObject('approvalSettings', createObject('connectionCreation', tryGet(parameters('approvalSettings'), 'connectionCreation'), 'connectionUpdate', tryGet(parameters('approvalSettings'), 'connectionUpdate'), 'enclaveEndpointUpdate', tryGet(parameters('approvalSettings'), 'enclaveEndpointUpdate'), 'enclaveMaintenanceMode', tryGet(parameters('approvalSettings'), 'enclaveMaintenanceMode'))), createObject()))]"
           },
           "resources": {
             "enclave": {
@@ -2946,7 +3109,8 @@
         }
       },
       "dependsOn": [
-        "community"
+        "community",
+        "dedicatedHub"
       ]
     },
     "enclaveOperations": {
@@ -2969,7 +3133,10 @@
             "value": "[parameters('networkSize')]"
           },
           "location": {
-            "value": "[parameters('location')]"
+            "value": "[parameters('hubAndEnclaveRegion')]"
+          },
+          "dedicatedHubResourceId": {
+            "value": "[reference('dedicatedHub').outputs.dedicatedHubResourceId.value]"
           },
           "tags": {
             "value": {
@@ -3008,7 +3175,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.45.15.27210",
-              "templateHash": "336046805211589239"
+              "templateHash": "7251251303843553251"
             }
           },
           "definitions": {
@@ -3175,6 +3342,13 @@
                 "description": "Location for all resources."
               }
             },
+            "dedicatedHubResourceId": {
+              "type": "string",
+              "defaultValue": "",
+              "metadata": {
+                "description": "Optional dedicated hub resource ID to attach this enclave to."
+              }
+            },
             "maintenanceModeConfiguration": {
               "$ref": "#/definitions/maintenanceModeConfigurationType",
               "defaultValue": {
@@ -3255,6 +3429,13 @@
                 "description": "Whether communication between enclave subnets is allowed. Set to null to omit the property."
               }
             },
+            "bastionEnabled": {
+              "type": "bool",
+              "nullable": true,
+              "metadata": {
+                "description": "Whether Azure Bastion is enabled for the enclave. Set to null to omit the property."
+              }
+            },
             "includeApprovalSettings": {
               "type": "bool",
               "defaultValue": true,
@@ -3303,7 +3484,7 @@
             "effectiveWorkloadResourceGroupName": "[if(empty(trim(parameters('workloadResourceGroupName'))), format('wl-rg-{0}-{1}', toLower(parameters('enclaveName')), substring(uniqueString(deployment().name, parameters('location')), 0, 6)), trim(parameters('workloadResourceGroupName')))]",
             "effectiveWorkloadNames": "[if(greater(length(parameters('workloadNames')), 0), parameters('workloadNames'), createArray(parameters('workloadName')))]",
             "enclaveVirtualNetworkProperties": "[union(createObject('networkSize', parameters('networkSize'), 'subnetConfigurations', parameters('subnetConfigurationsList')), if(equals(parameters('allowSubnetCommunication'), null()), createObject(), createObject('allowSubnetCommunication', parameters('allowSubnetCommunication'))))]",
-            "enclaveProperties": "[union(createObject('communityResourceId', parameters('communityResourceId'), 'enclaveVirtualNetwork', variables('enclaveVirtualNetworkProperties'), 'maintenanceModeConfiguration', parameters('maintenanceModeConfiguration')), if(parameters('includeApprovalSettings'), createObject('approvalSettings', createObject('connectionCreation', tryGet(parameters('approvalSettings'), 'connectionCreation'), 'connectionUpdate', tryGet(parameters('approvalSettings'), 'connectionUpdate'), 'enclaveEndpointUpdate', tryGet(parameters('approvalSettings'), 'enclaveEndpointUpdate'), 'enclaveMaintenanceMode', tryGet(parameters('approvalSettings'), 'enclaveMaintenanceMode'))), createObject()))]"
+            "enclaveProperties": "[union(createObject('communityResourceId', parameters('communityResourceId'), 'enclaveVirtualNetwork', variables('enclaveVirtualNetworkProperties'), 'maintenanceModeConfiguration', parameters('maintenanceModeConfiguration')), if(equals(parameters('bastionEnabled'), null()), createObject(), createObject('bastionEnabled', parameters('bastionEnabled'))), if(empty(trim(parameters('dedicatedHubResourceId'))), createObject(), createObject('dedicatedHubResourceId', trim(parameters('dedicatedHubResourceId')))), if(parameters('includeApprovalSettings'), createObject('approvalSettings', createObject('connectionCreation', tryGet(parameters('approvalSettings'), 'connectionCreation'), 'connectionUpdate', tryGet(parameters('approvalSettings'), 'connectionUpdate'), 'enclaveEndpointUpdate', tryGet(parameters('approvalSettings'), 'enclaveEndpointUpdate'), 'enclaveMaintenanceMode', tryGet(parameters('approvalSettings'), 'enclaveMaintenanceMode'))), createObject()))]"
           },
           "resources": {
             "enclave": {
@@ -3403,7 +3584,8 @@
         }
       },
       "dependsOn": [
-        "community"
+        "community",
+        "dedicatedHub"
       ]
     },
     "enclaveShared": {
@@ -3426,7 +3608,10 @@
             "value": "[parameters('networkSize')]"
           },
           "location": {
-            "value": "[parameters('location')]"
+            "value": "[parameters('hubAndEnclaveRegion')]"
+          },
+          "dedicatedHubResourceId": {
+            "value": "[reference('dedicatedHub').outputs.dedicatedHubResourceId.value]"
           },
           "tags": {
             "value": {
@@ -3465,7 +3650,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.45.15.27210",
-              "templateHash": "336046805211589239"
+              "templateHash": "7251251303843553251"
             }
           },
           "definitions": {
@@ -3632,6 +3817,13 @@
                 "description": "Location for all resources."
               }
             },
+            "dedicatedHubResourceId": {
+              "type": "string",
+              "defaultValue": "",
+              "metadata": {
+                "description": "Optional dedicated hub resource ID to attach this enclave to."
+              }
+            },
             "maintenanceModeConfiguration": {
               "$ref": "#/definitions/maintenanceModeConfigurationType",
               "defaultValue": {
@@ -3712,6 +3904,13 @@
                 "description": "Whether communication between enclave subnets is allowed. Set to null to omit the property."
               }
             },
+            "bastionEnabled": {
+              "type": "bool",
+              "nullable": true,
+              "metadata": {
+                "description": "Whether Azure Bastion is enabled for the enclave. Set to null to omit the property."
+              }
+            },
             "includeApprovalSettings": {
               "type": "bool",
               "defaultValue": true,
@@ -3760,7 +3959,7 @@
             "effectiveWorkloadResourceGroupName": "[if(empty(trim(parameters('workloadResourceGroupName'))), format('wl-rg-{0}-{1}', toLower(parameters('enclaveName')), substring(uniqueString(deployment().name, parameters('location')), 0, 6)), trim(parameters('workloadResourceGroupName')))]",
             "effectiveWorkloadNames": "[if(greater(length(parameters('workloadNames')), 0), parameters('workloadNames'), createArray(parameters('workloadName')))]",
             "enclaveVirtualNetworkProperties": "[union(createObject('networkSize', parameters('networkSize'), 'subnetConfigurations', parameters('subnetConfigurationsList')), if(equals(parameters('allowSubnetCommunication'), null()), createObject(), createObject('allowSubnetCommunication', parameters('allowSubnetCommunication'))))]",
-            "enclaveProperties": "[union(createObject('communityResourceId', parameters('communityResourceId'), 'enclaveVirtualNetwork', variables('enclaveVirtualNetworkProperties'), 'maintenanceModeConfiguration', parameters('maintenanceModeConfiguration')), if(parameters('includeApprovalSettings'), createObject('approvalSettings', createObject('connectionCreation', tryGet(parameters('approvalSettings'), 'connectionCreation'), 'connectionUpdate', tryGet(parameters('approvalSettings'), 'connectionUpdate'), 'enclaveEndpointUpdate', tryGet(parameters('approvalSettings'), 'enclaveEndpointUpdate'), 'enclaveMaintenanceMode', tryGet(parameters('approvalSettings'), 'enclaveMaintenanceMode'))), createObject()))]"
+            "enclaveProperties": "[union(createObject('communityResourceId', parameters('communityResourceId'), 'enclaveVirtualNetwork', variables('enclaveVirtualNetworkProperties'), 'maintenanceModeConfiguration', parameters('maintenanceModeConfiguration')), if(equals(parameters('bastionEnabled'), null()), createObject(), createObject('bastionEnabled', parameters('bastionEnabled'))), if(empty(trim(parameters('dedicatedHubResourceId'))), createObject(), createObject('dedicatedHubResourceId', trim(parameters('dedicatedHubResourceId')))), if(parameters('includeApprovalSettings'), createObject('approvalSettings', createObject('connectionCreation', tryGet(parameters('approvalSettings'), 'connectionCreation'), 'connectionUpdate', tryGet(parameters('approvalSettings'), 'connectionUpdate'), 'enclaveEndpointUpdate', tryGet(parameters('approvalSettings'), 'enclaveEndpointUpdate'), 'enclaveMaintenanceMode', tryGet(parameters('approvalSettings'), 'enclaveMaintenanceMode'))), createObject()))]"
           },
           "resources": {
             "enclave": {
@@ -3860,7 +4059,8 @@
         }
       },
       "dependsOn": [
-        "community"
+        "community",
+        "dedicatedHub"
       ]
     },
     "enclaveMission": {
@@ -3883,7 +4083,10 @@
             "value": "[parameters('networkSize')]"
           },
           "location": {
-            "value": "[parameters('location')]"
+            "value": "[parameters('hubAndEnclaveRegion')]"
+          },
+          "dedicatedHubResourceId": {
+            "value": "[reference('dedicatedHub').outputs.dedicatedHubResourceId.value]"
           },
           "tags": {
             "value": {
@@ -3926,7 +4129,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.45.15.27210",
-              "templateHash": "336046805211589239"
+              "templateHash": "7251251303843553251"
             }
           },
           "definitions": {
@@ -4093,6 +4296,13 @@
                 "description": "Location for all resources."
               }
             },
+            "dedicatedHubResourceId": {
+              "type": "string",
+              "defaultValue": "",
+              "metadata": {
+                "description": "Optional dedicated hub resource ID to attach this enclave to."
+              }
+            },
             "maintenanceModeConfiguration": {
               "$ref": "#/definitions/maintenanceModeConfigurationType",
               "defaultValue": {
@@ -4173,6 +4383,13 @@
                 "description": "Whether communication between enclave subnets is allowed. Set to null to omit the property."
               }
             },
+            "bastionEnabled": {
+              "type": "bool",
+              "nullable": true,
+              "metadata": {
+                "description": "Whether Azure Bastion is enabled for the enclave. Set to null to omit the property."
+              }
+            },
             "includeApprovalSettings": {
               "type": "bool",
               "defaultValue": true,
@@ -4221,7 +4438,7 @@
             "effectiveWorkloadResourceGroupName": "[if(empty(trim(parameters('workloadResourceGroupName'))), format('wl-rg-{0}-{1}', toLower(parameters('enclaveName')), substring(uniqueString(deployment().name, parameters('location')), 0, 6)), trim(parameters('workloadResourceGroupName')))]",
             "effectiveWorkloadNames": "[if(greater(length(parameters('workloadNames')), 0), parameters('workloadNames'), createArray(parameters('workloadName')))]",
             "enclaveVirtualNetworkProperties": "[union(createObject('networkSize', parameters('networkSize'), 'subnetConfigurations', parameters('subnetConfigurationsList')), if(equals(parameters('allowSubnetCommunication'), null()), createObject(), createObject('allowSubnetCommunication', parameters('allowSubnetCommunication'))))]",
-            "enclaveProperties": "[union(createObject('communityResourceId', parameters('communityResourceId'), 'enclaveVirtualNetwork', variables('enclaveVirtualNetworkProperties'), 'maintenanceModeConfiguration', parameters('maintenanceModeConfiguration')), if(parameters('includeApprovalSettings'), createObject('approvalSettings', createObject('connectionCreation', tryGet(parameters('approvalSettings'), 'connectionCreation'), 'connectionUpdate', tryGet(parameters('approvalSettings'), 'connectionUpdate'), 'enclaveEndpointUpdate', tryGet(parameters('approvalSettings'), 'enclaveEndpointUpdate'), 'enclaveMaintenanceMode', tryGet(parameters('approvalSettings'), 'enclaveMaintenanceMode'))), createObject()))]"
+            "enclaveProperties": "[union(createObject('communityResourceId', parameters('communityResourceId'), 'enclaveVirtualNetwork', variables('enclaveVirtualNetworkProperties'), 'maintenanceModeConfiguration', parameters('maintenanceModeConfiguration')), if(equals(parameters('bastionEnabled'), null()), createObject(), createObject('bastionEnabled', parameters('bastionEnabled'))), if(empty(trim(parameters('dedicatedHubResourceId'))), createObject(), createObject('dedicatedHubResourceId', trim(parameters('dedicatedHubResourceId')))), if(parameters('includeApprovalSettings'), createObject('approvalSettings', createObject('connectionCreation', tryGet(parameters('approvalSettings'), 'connectionCreation'), 'connectionUpdate', tryGet(parameters('approvalSettings'), 'connectionUpdate'), 'enclaveEndpointUpdate', tryGet(parameters('approvalSettings'), 'enclaveEndpointUpdate'), 'enclaveMaintenanceMode', tryGet(parameters('approvalSettings'), 'enclaveMaintenanceMode'))), createObject()))]"
           },
           "resources": {
             "enclave": {
@@ -4321,7 +4538,8 @@
         }
       },
       "dependsOn": [
-        "community"
+        "community",
+        "dedicatedHub"
       ]
     },
     "enclaveEndpointIdentity": {
